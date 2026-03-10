@@ -1,7 +1,41 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import * as commandGatesModule from "./command-gates.js";
 import { handleAuthCommand } from "./commands-auth.js";
 import type { HandleCommandsParams } from "./commands-types.js";
+
+// Mock the runtime module at the top level so dynamic imports resolve it
+const mockHandle = {
+  checkAccess: vi.fn(),
+  batchCheck: vi.fn(),
+  writeTuples: vi.fn(),
+  deleteTuples: vi.fn(),
+  healthCheck: vi.fn(),
+  dispose: vi.fn(),
+};
+
+const mockResolver = {
+  resolve: vi.fn(() => ({
+    fgaUser: "user:operator",
+    canonical: "operator",
+    isAnonymous: false,
+    source: "identity_link" as const,
+  })),
+  invalidate: vi.fn(),
+  stats: vi.fn(() => ({ size: 0, hits: 0, misses: 0 })),
+};
+
+vi.mock("../../auth/openfga-runtime.js", () => ({
+  getOpenFgaHandle: vi.fn(() => mockHandle),
+  getOpenFgaIdentityResolver: vi.fn(() => mockResolver),
+}));
+
+vi.mock("../../auth/config-sync.js", () => ({
+  syncConfigToOpenFga: vi.fn(async () => ({ created: 5, deleted: 0, unchanged: 0 })),
+}));
+
+vi.mock("../../auth/skill-trust.js", () => ({
+  grantSkillAccess: vi.fn(),
+}));
 
 describe("handleAuthCommand", () => {
   let mockParams: HandleCommandsParams;
@@ -37,6 +71,11 @@ describe("handleAuthCommand", () => {
     };
 
     vi.spyOn(commandGatesModule, "rejectUnauthorizedCommand").mockReturnValue(null);
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe("command recognition", () => {
@@ -112,13 +151,16 @@ describe("handleAuthCommand", () => {
   });
 
   describe("/auth grant", () => {
-    it("parses grant command", async () => {
-      mockParams.command.commandBodyNormalized = "/auth grant user:alice admin";
+    it("writes tuple to OpenFGA", async () => {
+      mockParams.command.commandBodyNormalized = "/auth grant user:alice operator";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("grant");
+      expect(result?.reply?.text).toContain("Granted");
+      expect(result?.reply?.text).toContain("operator");
       expect(result?.reply?.text).toContain("user:alice");
-      expect(result?.reply?.text).toContain("admin");
+      expect(mockHandle.writeTuples).toHaveBeenCalledWith([
+        { user: "user:alice", relation: "operator", object: "gateway:main" },
+      ]);
     });
 
     it("rejects grant with insufficient args", async () => {
@@ -130,13 +172,16 @@ describe("handleAuthCommand", () => {
   });
 
   describe("/auth revoke", () => {
-    it("parses revoke command", async () => {
-      mockParams.command.commandBodyNormalized = "/auth revoke user:alice admin";
+    it("deletes tuple from OpenFGA", async () => {
+      mockParams.command.commandBodyNormalized = "/auth revoke user:alice operator";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("revoke");
+      expect(result?.reply?.text).toContain("Revoked");
+      expect(result?.reply?.text).toContain("operator");
       expect(result?.reply?.text).toContain("user:alice");
-      expect(result?.reply?.text).toContain("admin");
+      expect(mockHandle.deleteTuples).toHaveBeenCalledWith([
+        { user: "user:alice", relation: "operator", object: "gateway:main" },
+      ]);
     });
 
     it("rejects revoke with insufficient args", async () => {
@@ -148,12 +193,19 @@ describe("handleAuthCommand", () => {
   });
 
   describe("/auth check", () => {
-    it("parses check command", async () => {
+    it("runs batch check against OpenFGA", async () => {
+      mockHandle.batchCheck.mockResolvedValue([
+        { allowed: true, reason: "granted" },
+        { allowed: true, reason: "granted" },
+        { allowed: false, reason: "denied" },
+      ]);
       mockParams.command.commandBodyNormalized = "/auth check user:alice";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("check");
-      expect(result?.reply?.text).toContain("user:alice");
+      expect(result?.reply?.text).toContain("Permissions for user:alice");
+      expect(result?.reply?.text).toContain("operator: yes");
+      expect(result?.reply?.text).toContain("can_use: yes");
+      expect(result?.reply?.text).toContain("can_view: no");
     });
 
     it("rejects check with no target", async () => {
@@ -165,46 +217,59 @@ describe("handleAuthCommand", () => {
   });
 
   describe("/auth list", () => {
-    it("handles list command", async () => {
+    it("returns not-supported message", async () => {
       mockParams.command.commandBodyNormalized = "/auth list";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("list");
+      expect(result?.reply?.text).toContain("not supported");
     });
 
     it("handles /auth with no args as list", async () => {
       mockParams.command.commandBodyNormalized = "/auth";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("list");
+      expect(result?.reply?.text).toContain("not supported");
     });
   });
 
   describe("/auth status", () => {
-    it("handles status command", async () => {
+    it("returns healthy status from OpenFGA", async () => {
+      mockHandle.healthCheck.mockResolvedValue({ healthy: true });
       mockParams.command.commandBodyNormalized = "/auth status";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("status");
+      expect(result?.reply?.text).toContain("connected and healthy");
+    });
+
+    it("returns unhealthy status from OpenFGA", async () => {
+      mockHandle.healthCheck.mockResolvedValue({ healthy: false, error: "connection refused" });
+      mockParams.command.commandBodyNormalized = "/auth status";
+      const result = await handleAuthCommand(mockParams, true);
+
+      expect(result?.reply?.text).toContain("unhealthy");
+      expect(result?.reply?.text).toContain("connection refused");
     });
   });
 
   describe("/auth sync", () => {
-    it("handles sync command", async () => {
+    it("calls syncConfigToOpenFga and reports count", async () => {
       mockParams.command.commandBodyNormalized = "/auth sync";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("sync");
+      expect(result?.reply?.text).toContain("Synced");
+      expect(result?.reply?.text).toContain("5");
     });
   });
 
   describe("/skill trust", () => {
-    it("parses set command", async () => {
+    it("grants skill access via OpenFGA", async () => {
       mockParams.command.commandBodyNormalized = "/skill trust git verified";
       const result = await handleAuthCommand(mockParams, true);
 
       expect(result?.reply?.text).toContain("git");
       expect(result?.reply?.text).toContain("verified");
+      const { grantSkillAccess } = await import("../../auth/skill-trust.js");
+      expect(grantSkillAccess).toHaveBeenCalledWith(mockHandle, "git", "verified", "user:operator");
     });
 
     it("rejects invalid trust level", async () => {
@@ -230,16 +295,21 @@ describe("handleAuthCommand", () => {
       expect(result?.reply?.text).toContain("Usage");
     });
 
-    it("handles /skill trust with no args as list", async () => {
+    it("lists trust level sources", async () => {
       mockParams.command.commandBodyNormalized = "/skill trust";
       const result = await handleAuthCommand(mockParams, true);
 
-      expect(result?.reply?.text).toContain("list");
+      expect(result?.reply?.text).toContain("untrusted");
+      expect(result?.reply?.text).toContain("verified");
+      expect(result?.reply?.text).toContain("privileged");
+      expect(result?.reply?.text).toContain("openclaw-bundled");
+      expect(result?.reply?.text).toContain("openclaw-workspace");
     });
   });
 
   describe("response format", () => {
     it("sets shouldContinue to false for auth commands", async () => {
+      mockHandle.healthCheck.mockResolvedValue({ healthy: true });
       mockParams.command.commandBodyNormalized = "/auth status";
       const result = await handleAuthCommand(mockParams, true);
 
@@ -247,10 +317,22 @@ describe("handleAuthCommand", () => {
     });
 
     it("includes reply text in response", async () => {
+      mockHandle.healthCheck.mockResolvedValue({ healthy: true });
       mockParams.command.commandBodyNormalized = "/auth status";
       const result = await handleAuthCommand(mockParams, true);
 
       expect(result?.reply?.text).toBeDefined();
+    });
+  });
+
+  describe("error handling", () => {
+    it("catches errors from OpenFGA operations", async () => {
+      mockHandle.writeTuples.mockRejectedValue(new Error("connection failed"));
+      mockParams.command.commandBodyNormalized = "/auth grant user:alice operator";
+      const result = await handleAuthCommand(mockParams, true);
+
+      expect(result?.reply?.text).toContain("Command failed");
+      expect(result?.reply?.text).toContain("connection failed");
     });
   });
 });

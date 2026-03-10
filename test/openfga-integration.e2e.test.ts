@@ -424,6 +424,105 @@ describe("OpenFGA Integration Tests", () => {
     );
   });
 
+  describe("Gateway Runtime Singleton", () => {
+    it("initializes and disposes cleanly", async () => {
+      const {
+        initOpenFgaRuntime,
+        getOpenFgaHandle,
+        getOpenFgaIdentityResolver,
+        disposeOpenFgaRuntime,
+      } = await import("../src/auth/openfga-runtime.js");
+
+      // Disabled config → null handles
+      await initOpenFgaRuntime({ openfga: { enabled: false } });
+      expect(getOpenFgaHandle()).toBeNull();
+      expect(getOpenFgaIdentityResolver()).toBeNull();
+
+      // Dispose is safe to call even when null
+      disposeOpenFgaRuntime();
+      expect(getOpenFgaHandle()).toBeNull();
+    });
+
+    skipIf(!openfgaAvailable);
+
+    it(
+      "initializes with live OpenFGA and syncs tuples",
+      async () => {
+        const {
+          initOpenFgaRuntime,
+          getOpenFgaHandle,
+          getOpenFgaIdentityResolver,
+          disposeOpenFgaRuntime,
+        } = await import("../src/auth/openfga-runtime.js");
+
+        try {
+          await initOpenFgaRuntime({
+            openfga: {
+              enabled: true,
+              endpoint: OPENFGA_ENDPOINT,
+              storeName: `integration-runtime-${Date.now()}`,
+              failPolicy: "open",
+            },
+            session: {
+              identityLinks: {
+                alice: ["discord:alice#0001"],
+              },
+            },
+          });
+
+          const handle = getOpenFgaHandle();
+          expect(handle).not.toBeNull();
+
+          const resolver = getOpenFgaIdentityResolver();
+          expect(resolver).not.toBeNull();
+
+          // Health check works
+          const health = await handle!.healthCheck();
+          expect(health.healthy).toBe(true);
+
+          // Identity resolver works
+          const identity = resolver!.resolve({ channel: "discord", senderId: "alice#0001" });
+          expect(identity.canonical).toBe("alice");
+          expect(identity.fgaUser).toBe("user:alice");
+        } finally {
+          disposeOpenFgaRuntime();
+        }
+      },
+      { timeout: 20000 },
+    );
+  });
+
+  describe("Delegation via Runtime", () => {
+    skipIf(!openfgaAvailable);
+
+    it(
+      "delegation check integrates with runtime singleton",
+      async () => {
+        if (!testClient) {
+          throw new Error("OpenFGA not available");
+        }
+
+        // Grant delegation
+        await grantAgentDelegation(testClient, "agent-a", "agent-b");
+
+        // Check passes
+        const allowed = await checkAgentDelegation(testClient, {
+          sourceAgentId: "agent-a",
+          targetAgentId: "agent-b",
+        });
+        expect(allowed.allowed).toBe(true);
+
+        // Reverse direction not granted
+        const denied = await checkAgentDelegation(testClient, {
+          sourceAgentId: "agent-b",
+          targetAgentId: "agent-a",
+        });
+        expect(denied.allowed).toBe(false);
+      },
+      { timeout: 15000 },
+    );
+  });
+
   describe("Performance", () => {
     skipIf(!openfgaAvailable);
 

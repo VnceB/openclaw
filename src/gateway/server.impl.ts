@@ -563,6 +563,18 @@ export async function startGatewayServer(
   const { wizardSessions, findRunningWizard, purgeWizardSession } = createWizardSessionTracker();
 
   const deps = createDefaultDeps();
+
+  // OpenFGA authorization layer (dynamic import keeps @openfga/sdk out of the graph when disabled)
+  if (cfgAtStart.openfga?.enabled) {
+    try {
+      const { initOpenFgaRuntime } = await import("../auth/openfga-runtime.js");
+      await initOpenFgaRuntime(cfgAtStart);
+      log.info("OpenFGA authorization layer initialized");
+    } catch (err) {
+      log.warn(`OpenFGA initialization failed (non-fatal): ${String(err)}`);
+    }
+  }
+
   let canvasHostServer: CanvasHostServer | null = null;
   const gatewayTls = await loadGatewayTlsRuntime(cfgAtStart.gateway?.tls, log.child("tls"));
   if (cfgAtStart.gateway?.tls?.enabled && !gatewayTls.enabled) {
@@ -1055,6 +1067,12 @@ export async function startGatewayServer(
         skillsRefreshTimer = null;
       }
       skillsChangeUnsub();
+      if (cfgAtStart.openfga?.enabled) {
+        try {
+          const { disposeOpenFgaRuntime } = await import("../auth/openfga-runtime.js");
+          disposeOpenFgaRuntime();
+        } catch {}
+      }
       authRateLimiter?.dispose();
       browserAuthRateLimiter.dispose();
       channelHealthMonitor?.stop();

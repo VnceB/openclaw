@@ -350,6 +350,23 @@ export async function spawnSubagentDirect(
         error: `agentId is not allowed for sessions_spawn (allowed: ${allowedText})`,
       };
     }
+
+    // OpenFGA delegation check (additive — runs after static allowlist passes)
+    const { getOpenFgaHandle } = await import("../auth/openfga-runtime.js");
+    const fgaHandle = getOpenFgaHandle();
+    if (fgaHandle) {
+      const { checkAgentDelegation } = await import("../auth/agent-delegation.js");
+      const delegation = await checkAgentDelegation(fgaHandle, {
+        sourceAgentId: requesterAgentId,
+        targetAgentId,
+      });
+      if (!delegation.allowed) {
+        return {
+          status: "forbidden" as const,
+          error: delegation.errorMessage ?? "Agent delegation denied by authorization policy.",
+        };
+      }
+    }
   }
   const childSessionKey = `agent:${targetAgentId}:subagent:${crypto.randomUUID()}`;
   const requesterRuntime = resolveSandboxRuntimeStatus({

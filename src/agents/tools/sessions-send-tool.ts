@@ -102,6 +102,25 @@ export function createSessionsSendTool(opts?: {
               error: "Agent-to-agent messaging denied by tools.agentToAgent.allow.",
             });
           }
+
+          // OpenFGA delegation check (additive — runs after static policy passes)
+          const { getOpenFgaHandle } = await import("../../auth/openfga-runtime.js");
+          const fgaHandle = getOpenFgaHandle();
+          if (fgaHandle) {
+            const { checkAgentDelegation } = await import("../../auth/agent-delegation.js");
+            const delegation = await checkAgentDelegation(fgaHandle, {
+              sourceAgentId: requesterAgentId,
+              targetAgentId: requestedAgentId,
+            });
+            if (!delegation.allowed) {
+              return jsonResult({
+                runId: crypto.randomUUID(),
+                status: "forbidden",
+                error:
+                  delegation.errorMessage ?? "Agent delegation denied by authorization policy.",
+              });
+            }
+          }
         }
 
         const resolveParams: Record<string, unknown> = {

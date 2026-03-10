@@ -131,6 +131,16 @@ export function createGatewayReloadHandlers(params: {
       }
     }
 
+    // Re-sync OpenFGA on config changes
+    if (nextConfig.openfga?.enabled) {
+      try {
+        const { reinitOpenFgaRuntime } = await import("../auth/openfga-runtime.js");
+        await reinitOpenFgaRuntime(nextConfig);
+      } catch (err) {
+        params.logReload.warn(`OpenFGA re-init failed: ${String(err)}`);
+      }
+    }
+
     setCommandLaneConcurrency(CommandLane.Cron, nextConfig.cron?.maxConcurrentRuns ?? 1);
     setCommandLaneConcurrency(CommandLane.Main, resolveAgentMaxConcurrent(nextConfig));
     setCommandLaneConcurrency(CommandLane.Subagent, resolveSubagentMaxConcurrent(nextConfig));

@@ -153,29 +153,78 @@ export const handleAuthCommand: CommandHandler = async (params, allowTextCommand
       };
     }
 
-    // TODO: Implement auth commands when OpenFGA client is wired to gateway
-    // For now, return placeholder responses
     let message = "";
-    switch (authCmd.action) {
-      case "grant":
-        message = `[Auth] Would grant ${authCmd.privilege} to ${authCmd.target}`;
-        break;
-      case "revoke":
-        message = `[Auth] Would revoke ${authCmd.privilege} from ${authCmd.target}`;
-        break;
-      case "check":
-        message = `[Auth] Authorization check for ${authCmd.target} not yet implemented`;
-        break;
-      case "list":
-        message = `[Auth] Authorization list not yet implemented`;
-        break;
-      case "status":
-        message = `[Auth] Authorization service status: OpenFGA integration pending`;
-        break;
-      case "sync":
-        message = `[Auth] Would sync config to OpenFGA`;
-        break;
+    try {
+      const { getOpenFgaHandle } = await import("../../auth/openfga-runtime.js");
+      const handle = getOpenFgaHandle();
+
+      switch (authCmd.action) {
+        case "status": {
+          if (!handle) {
+            message = "[Auth] OpenFGA client not initialized. Check gateway logs.";
+          } else {
+            const health = await handle.healthCheck();
+            message = health.healthy
+              ? "[Auth] OpenFGA: connected and healthy"
+              : `[Auth] OpenFGA: unhealthy — ${health.error ?? "unknown error"}`;
+          }
+          break;
+        }
+        case "sync": {
+          if (!handle) {
+            message = "[Auth] OpenFGA client not initialized. Check gateway logs.";
+          } else {
+            const { syncConfigToOpenFga } = await import("../../auth/config-sync.js");
+            const result = await syncConfigToOpenFga({ config: cfg, client: handle });
+            message = `[Auth] Synced ${result.created} tuples to OpenFGA`;
+          }
+          break;
+        }
+        case "grant": {
+          if (!handle) {
+            message = "[Auth] OpenFGA client not initialized. Check gateway logs.";
+          } else {
+            await handle.writeTuples([
+              { user: authCmd.target, relation: authCmd.privilege, object: "gateway:main" },
+            ]);
+            message = `[Auth] Granted ${authCmd.privilege} to ${authCmd.target}`;
+          }
+          break;
+        }
+        case "revoke": {
+          if (!handle) {
+            message = "[Auth] OpenFGA client not initialized. Check gateway logs.";
+          } else {
+            await handle.deleteTuples([
+              { user: authCmd.target, relation: authCmd.privilege, object: "gateway:main" },
+            ]);
+            message = `[Auth] Revoked ${authCmd.privilege} from ${authCmd.target}`;
+          }
+          break;
+        }
+        case "check": {
+          if (!handle) {
+            message = "[Auth] OpenFGA client not initialized. Check gateway logs.";
+          } else {
+            const checks = ["operator", "can_use", "can_view"];
+            const results = await handle.batchCheck(
+              checks.map((r) => ({ user: authCmd.target, relation: r, object: "gateway:main" })),
+            );
+            const lines = checks.map((r, i) => `  ${r}: ${results[i].allowed ? "yes" : "no"}`);
+            message = `[Auth] Permissions for ${authCmd.target}:\n${lines.join("\n")}`;
+          }
+          break;
+        }
+        case "list": {
+          message =
+            "[Auth] Listing tuples not supported by OpenFGA SDK batch API. Use /auth check <user> to inspect specific users.";
+          break;
+        }
+      }
+    } catch (err) {
+      message = `[Auth] Command failed: ${err instanceof Error ? err.message : String(err)}`;
     }
+
     return { shouldContinue: false, reply: { text: message } };
   }
 
@@ -188,16 +237,41 @@ export const handleAuthCommand: CommandHandler = async (params, allowTextCommand
       };
     }
 
-    // TODO: Implement skill trust commands when OpenFGA client is wired
     let message = "";
-    switch (skillCmd.action) {
-      case "set":
-        message = `[Skill] Would set ${skillCmd.skillName} to trust level: ${skillCmd.trustLevel}`;
-        break;
-      case "list":
-        message = `[Skill] Skill trust list not yet implemented`;
-        break;
+    try {
+      switch (skillCmd.action) {
+        case "set": {
+          const { getOpenFgaHandle, getOpenFgaIdentityResolver } =
+            await import("../../auth/openfga-runtime.js");
+          const handle = getOpenFgaHandle();
+          if (!handle) {
+            message = "[Skill] OpenFGA client not initialized. Check gateway logs.";
+          } else {
+            const resolver = getOpenFgaIdentityResolver();
+            const fgaUser =
+              resolver?.resolve({
+                channel: params.command.channel,
+                senderId: params.command.isAuthorizedSender ? "operator" : "unknown",
+              })?.fgaUser ?? "user:operator";
+            const { grantSkillAccess } = await import("../../auth/skill-trust.js");
+            await grantSkillAccess(handle, skillCmd.skillName, skillCmd.trustLevel, fgaUser);
+            message = `[Skill] Set ${skillCmd.skillName} to trust level: ${skillCmd.trustLevel}`;
+          }
+          break;
+        }
+        case "list": {
+          message =
+            "[Skill] Skill trust levels are derived from source directories:\n" +
+            "  untrusted: openclaw-extra, openclaw-bundled\n" +
+            "  verified: openclaw-managed, agents-skills-personal, agents-skills-project\n" +
+            "  privileged: openclaw-workspace";
+          break;
+        }
+      }
+    } catch (err) {
+      message = `[Skill] Command failed: ${err instanceof Error ? err.message : String(err)}`;
     }
+
     return { shouldContinue: false, reply: { text: message } };
   }
 

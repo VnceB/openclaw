@@ -25,3 +25,10 @@ export {
   grantDelegatedToolAccess,
   revokeDelegatedToolAccess,
 } from "./agent-delegation.js";
+export {
+  initOpenFgaRuntime,
+  getOpenFgaHandle,
+  getOpenFgaIdentityResolver,
+  reinitOpenFgaRuntime,
+  disposeOpenFgaRuntime,
+} from "./openfga-runtime.js";
