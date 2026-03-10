@@ -167,8 +167,7 @@ export async function grantSkillAccess(
   trustLevel: SkillTrustLevel,
   fgaUser: string,
 ): Promise<void> {
-  const relation =
-    trustLevel === "untrusted" ? "can_use" : trustLevel === "privileged" ? "can_use" : "can_use";
+  const relation = "can_use";
 
   const tuples = [
     {
@@ -190,8 +189,7 @@ export async function revokeSkillAccess(
   trustLevel: SkillTrustLevel,
   fgaUser: string,
 ): Promise<void> {
-  const relation =
-    trustLevel === "untrusted" ? "can_use" : trustLevel === "privileged" ? "can_use" : "can_use";
+  const relation = "can_use";
 
   const tuples = [
     {
