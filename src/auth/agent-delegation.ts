@@ -122,9 +122,9 @@ export async function grantDelegatedToolAccess(
 ): Promise<void> {
   const tuples = [
     {
-      user: `agent:${sourceAgentId}`,
+      user: `tool:${sourceAgentId}/${toolName}`,
       relation: "allowed_tool",
-      object: `agent_delegation:${sourceAgentId}:${targetAgentId}:${toolName}`,
+      object: `agent_delegation:${sourceAgentId}/${targetAgentId}/${toolName}`,
     },
   ];
 
@@ -142,9 +142,9 @@ export async function revokeDelegatedToolAccess(
 ): Promise<void> {
   const tuples = [
     {
-      user: `agent:${sourceAgentId}`,
+      user: `tool:${sourceAgentId}/${toolName}`,
       relation: "allowed_tool",
-      object: `agent_delegation:${sourceAgentId}:${targetAgentId}:${toolName}`,
+      object: `agent_delegation:${sourceAgentId}/${targetAgentId}/${toolName}`,
     },
   ];
 

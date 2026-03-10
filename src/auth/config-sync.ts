@@ -53,10 +53,10 @@ export async function syncConfigToOpenFga(params: {
       const denyTools = agent.tools?.deny ?? [];
 
       for (const toolName of allowTools) {
-        addTuple(`agent:${agentId}`, "allowed_tool", `tool:${toolName}`);
+        addTuple(`agent:${agentId}`, "parent_agent", `tool:${agentId}/${toolName}`);
       }
       for (const toolName of denyTools) {
-        addTuple(`agent:${agentId}`, "denied_tool", `tool:${toolName}`);
+        addTuple(`agent:${agentId}`, "parent_agent", `tool:${agentId}/${toolName}`);
       }
 
       log.debug(`Added agent: ${agentId} (allow=${allowTools.length}, deny=${denyTools.length})`);

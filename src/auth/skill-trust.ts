@@ -77,7 +77,7 @@ export async function checkSkillTrust(
       const result = await client.checkAccess(
         context.fgaUser,
         "can_use",
-        `skill:untrusted:${context.skillName}`,
+        `skill:untrusted/${context.skillName}`,
       );
 
       if (result.allowed) {
@@ -120,7 +120,7 @@ export async function checkSkillTrust(
       const result = await client.checkAccess(
         context.fgaUser,
         "can_use",
-        `skill:privileged:${context.skillName}`,
+        `skill:privileged/${context.skillName}`,
       );
 
       if (result.allowed) {
@@ -173,7 +173,7 @@ export async function grantSkillAccess(
     {
       user: fgaUser,
       relation,
-      object: `skill:${trustLevel}:${skillName}`,
+      object: `skill:${trustLevel}/${skillName}`,
     },
   ];
 
@@ -195,7 +195,7 @@ export async function revokeSkillAccess(
     {
       user: fgaUser,
       relation,
-      object: `skill:${trustLevel}:${skillName}`,
+      object: `skill:${trustLevel}/${skillName}`,
     },
   ];
 

@@ -38,8 +38,18 @@ const ref = (type: string, relation?: string) => (relation ? { type, relation } 
  * 3. Cross-agent delegation — policy-controlled agent-to-agent tool invocation
  */
 const typeDefinitions: TypeDefinition[] = [
-  // Base user type (no relations)
-  { type: "user" },
+  // Base user type
+  {
+    type: "user",
+    relations: {
+      exists: direct(),
+    },
+    metadata: {
+      relations: {
+        exists: { directly_related_user_types: [ref("user")] },
+      },
+    },
+  },
 
   // Team grouping
   {
@@ -93,19 +103,25 @@ const typeDefinitions: TypeDefinition[] = [
   {
     type: "agent",
     relations: {
+      exists: direct(),
       parent_gateway: direct(),
       operator: tupleToUserset("parent_gateway", "operator"),
       allowed_user: direct(),
+      can_delegate: direct(),
       can_use: union(computed("operator"), computed("allowed_user")),
     },
     metadata: {
       relations: {
+        exists: { directly_related_user_types: [ref("agent")] },
         parent_gateway: {
           directly_related_user_types: [ref("gateway")],
         },
         operator: { directly_related_user_types: [] },
         allowed_user: {
           directly_related_user_types: [ref("user"), ref("team", "member")],
+        },
+        can_delegate: {
+          directly_related_user_types: [ref("agent")],
         },
         can_use: { directly_related_user_types: [] },
       },
@@ -144,6 +160,7 @@ const typeDefinitions: TypeDefinition[] = [
       publisher: direct(),
       allowed_gateway: direct(),
       trusted: direct(),
+      can_use: direct(),
       can_install: computed("allowed_gateway"),
     },
     metadata: {
@@ -155,6 +172,9 @@ const typeDefinitions: TypeDefinition[] = [
           directly_related_user_types: [ref("gateway")],
         },
         trusted: {
+          directly_related_user_types: [ref("user")],
+        },
+        can_use: {
           directly_related_user_types: [ref("user")],
         },
         can_install: { directly_related_user_types: [] },

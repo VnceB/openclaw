@@ -105,7 +105,7 @@ describe("checkSkillTrust", () => {
       expect(mockClient.checkAccess).toHaveBeenCalledWith(
         "user:bob",
         "can_use",
-        "skill:untrusted:docker",
+        "skill:untrusted/docker",
       );
     });
   });
@@ -208,7 +208,7 @@ describe("checkSkillTrust", () => {
       expect(mockClient.checkAccess).toHaveBeenCalledWith(
         "user:admin",
         "can_use",
-        "skill:privileged:admin_panel",
+        "skill:privileged/admin_panel",
       );
     });
   });
@@ -230,7 +230,7 @@ describe("grantSkillAccess", () => {
       {
         user: "user:alice",
         relation: "can_use",
-        object: "skill:untrusted:curl",
+        object: "skill:untrusted/curl",
       },
     ]);
   });
@@ -247,7 +247,7 @@ describe("grantSkillAccess", () => {
       {
         user: "user:alice",
         relation: "can_use",
-        object: "skill:privileged:delete_files",
+        object: "skill:privileged/delete_files",
       },
     ]);
   });
@@ -259,7 +259,7 @@ describe("grantSkillAccess", () => {
       {
         user: "user:alice",
         relation: "can_use",
-        object: "skill:verified:git",
+        object: "skill:verified/git",
       },
     ]);
   });
@@ -281,7 +281,7 @@ describe("revokeSkillAccess", () => {
       {
         user: "user:alice",
         relation: "can_use",
-        object: "skill:untrusted:curl",
+        object: "skill:untrusted/curl",
       },
     ]);
   });
@@ -298,7 +298,7 @@ describe("revokeSkillAccess", () => {
       {
         user: "user:alice",
         relation: "can_use",
-        object: "skill:privileged:delete_files",
+        object: "skill:privileged/delete_files",
       },
     ]);
   });

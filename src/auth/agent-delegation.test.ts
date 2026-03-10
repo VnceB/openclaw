@@ -175,9 +175,9 @@ describe("grantDelegatedToolAccess", () => {
 
     expect(mockClient.writeTuples).toHaveBeenCalledWith([
       {
-        user: "agent:agent-a",
+        user: "tool:agent-a/send_message",
         relation: "allowed_tool",
-        object: "agent_delegation:agent-a:agent-b:send_message",
+        object: "agent_delegation:agent-a/agent-b/send_message",
       },
     ]);
   });
@@ -192,9 +192,9 @@ describe("grantDelegatedToolAccess", () => {
 
     expect(mockClient.writeTuples).toHaveBeenCalledWith([
       {
-        user: "agent:worker",
+        user: "tool:worker/read_file",
         relation: "allowed_tool",
-        object: "agent_delegation:worker:manager:read_file",
+        object: "agent_delegation:worker/manager/read_file",
       },
     ]);
   });
@@ -219,9 +219,9 @@ describe("revokeDelegatedToolAccess", () => {
 
     expect(mockClient.deleteTuples).toHaveBeenCalledWith([
       {
-        user: "agent:agent-a",
+        user: "tool:agent-a/send_message",
         relation: "allowed_tool",
-        object: "agent_delegation:agent-a:agent-b:send_message",
+        object: "agent_delegation:agent-a/agent-b/send_message",
       },
     ]);
   });
@@ -236,9 +236,9 @@ describe("revokeDelegatedToolAccess", () => {
 
     expect(mockClient.deleteTuples).toHaveBeenCalledWith([
       {
-        user: "agent:worker",
+        user: "tool:worker/delete_file",
         relation: "allowed_tool",
-        object: "agent_delegation:worker:manager:delete_file",
+        object: "agent_delegation:worker/manager/delete_file",
       },
     ]);
   });

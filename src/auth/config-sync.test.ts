@@ -54,20 +54,20 @@ describe("syncConfigToOpenFga", () => {
     // Should include allowed tools
     expect(tuples).toContainEqual({
       user: "agent:my-agent",
-      relation: "allowed_tool",
-      object: "tool:send_message",
+      relation: "parent_agent",
+      object: "tool:my-agent/send_message",
     });
     expect(tuples).toContainEqual({
       user: "agent:my-agent",
-      relation: "allowed_tool",
-      object: "tool:read_file",
+      relation: "parent_agent",
+      object: "tool:my-agent/read_file",
     });
 
     // Should include denied tools
     expect(tuples).toContainEqual({
       user: "agent:my-agent",
-      relation: "denied_tool",
-      object: "tool:delete_file",
+      relation: "parent_agent",
+      object: "tool:my-agent/delete_file",
     });
   });
 

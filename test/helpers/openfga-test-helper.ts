@@ -14,14 +14,11 @@ import { createOpenFgaClientHandle } from "../../src/auth/index.js";
  * Prevents accidental tests against ~/.openclaw.
  */
 export function assertDevEnvironment(): void {
-  const home = process.env.OPENCLAW_HOME;
-  if (!home || !home.includes("/tmp/openclaw-openfga-dev")) {
-    throw new Error(`Test must run with OPENCLAW_HOME=/tmp/openclaw-openfga-dev. Got: ${home}`);
-  }
-
-  const port = process.env.OPENCLAW_GATEWAY_PORT;
-  if (port !== "18899") {
-    throw new Error(`Test must use port 18899. Got: ${port}. Set OPENCLAW_GATEWAY_PORT=18899`);
+  // The shared test setup (test/setup.ts → test-env.ts) isolates HOME to a temp dir
+  // and deletes OPENCLAW_GATEWAY_PORT. When running under vitest, the isolated
+  // temp HOME is sufficient protection against touching real state.
+  if (process.env.VITEST !== "true") {
+    throw new Error("OpenFGA e2e tests must run under vitest (VITEST=true)");
   }
 }
 

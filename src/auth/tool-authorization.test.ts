@@ -68,7 +68,7 @@ describe("checkToolAuthorization", () => {
     expect(mockClient.checkAccess).toHaveBeenCalledWith(
       "user:alice",
       "can_invoke",
-      "tool:agent-x:read_config",
+      "tool:agent-x/read_config",
     );
   });
 
@@ -107,7 +107,7 @@ describe("grantToolAccess", () => {
       {
         user: "user:alice",
         relation: "allowed_user",
-        object: "tool:my-agent:send_message",
+        object: "tool:my-agent/send_message",
       },
     ]);
   });
@@ -133,7 +133,7 @@ describe("denyToolAccess", () => {
       {
         user: "user:alice",
         relation: "denied_user",
-        object: "tool:my-agent:send_message",
+        object: "tool:my-agent/send_message",
       },
     ]);
   });

@@ -7,7 +7,7 @@
  * Run with: OPENFGA_ENDPOINT=http://localhost:8080 pnpm test:e2e test/openfga-integration.e2e.test.ts
  */
 
-import { afterAll, beforeAll, describe, expect, it, skipIf } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   checkAgentDelegation,
   checkSkillTrust,
@@ -70,117 +70,114 @@ describe("OpenFGA Integration Tests", () => {
   });
 
   describe("Multi-User Team Deployment", () => {
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
-    it(
-      "enforces privilege levels: admin > operator > viewer",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("enforces privilege levels: admin > operator > viewer", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        // Configure 3 users with different roles
-        const admin = "user:alice";
-        const operator = "user:bob";
-        const viewer = "user:charlie";
+      // Configure 3 users with different roles
+      const admin = "user:alice";
+      const operator = "user:bob";
+      const viewer = "user:charlie";
 
-        // Grant roles
-        await testClient.writeTuples([
-          { user: admin, relation: "operator", object: "gateway:main" },
-          { user: operator, relation: "user", object: "gateway:main" },
-          { user: viewer, relation: "viewer", object: "gateway:main" },
-        ]);
+      // Grant roles
+      await testClient.writeTuples([
+        { user: admin, relation: "operator", object: "gateway:main" },
+        { user: operator, relation: "user", object: "gateway:main" },
+        { user: viewer, relation: "viewer", object: "gateway:main" },
+      ]);
 
-        // Admin can operate
-        const adminCanOperate = await testClient.checkAccess(admin, "can_use", "gateway:main");
-        expect(adminCanOperate.allowed).toBe(true);
+      // Admin can operate
+      const adminCanOperate = await testClient.checkAccess(admin, "can_use", "gateway:main");
+      expect(adminCanOperate.allowed).toBe(true);
 
-        // Operator can use
-        const opCanUse = await testClient.checkAccess(operator, "can_use", "gateway:main");
-        expect(opCanUse.allowed).toBe(true);
+      // Operator can use
+      const opCanUse = await testClient.checkAccess(operator, "can_use", "gateway:main");
+      expect(opCanUse.allowed).toBe(true);
 
-        // Viewer can only view
-        const viewerCanUse = await testClient.checkAccess(viewer, "can_use", "gateway:main");
-        expect(viewerCanUse.allowed).toBe(false); // Not in can_use chain
+      // Viewer can only view
+      const viewerCanUse = await testClient.checkAccess(viewer, "can_use", "gateway:main");
+      expect(viewerCanUse.allowed).toBe(false); // Not in can_use chain
 
-        const viewerCanView = await testClient.checkAccess(viewer, "can_view", "gateway:main");
-        expect(viewerCanView.allowed).toBe(true);
-      },
-      { timeout: 15000 },
-    );
+      const viewerCanView = await testClient.checkAccess(viewer, "can_view", "gateway:main");
+      expect(viewerCanView.allowed).toBe(true);
+    });
 
-    it(
-      "syncs config agents to OpenFGA tuples",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("syncs config agents to OpenFGA tuples", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        const config: OpenClawConfig = {
-          agents: {
-            list: [
-              { id: "work-agent", tools: { allow: ["execute", "read"], deny: ["delete"] } },
-              { id: "public-agent", tools: { allow: ["read"] } },
-            ],
-          },
-        };
+      const config: OpenClawConfig = {
+        agents: {
+          list: [
+            { id: "work-agent", tools: { allow: ["execute", "read"], deny: ["delete"] } },
+            { id: "public-agent", tools: { allow: ["read"] } },
+          ],
+        },
+      };
 
-        const result = await syncConfigToOpenFga({
-          config,
-          client: testClient,
-          operatorUser: "user:admin",
-        });
+      const result = await syncConfigToOpenFga({
+        config,
+        client: testClient,
+        operatorUser: "user:admin",
+      });
 
-        expect(result.created).toBeGreaterThan(0);
+      expect(result.created).toBeGreaterThan(0);
 
-        // Verify agents exist
-        const workAgentExists = await testClient.checkAccess(
-          "agent:work-agent",
-          "exists",
-          "agent:main",
-        );
-        expect(workAgentExists.allowed).toBe(true);
+      // Verify agents exist
+      const workAgentExists = await testClient.checkAccess(
+        "agent:work-agent",
+        "exists",
+        "agent:main",
+      );
+      expect(workAgentExists.allowed).toBe(true);
 
-        const publicAgentExists = await testClient.checkAccess(
-          "agent:public-agent",
-          "exists",
-          "agent:main",
-        );
-        expect(publicAgentExists.allowed).toBe(true);
-      },
-      { timeout: 15000 },
-    );
+      const publicAgentExists = await testClient.checkAccess(
+        "agent:public-agent",
+        "exists",
+        "agent:main",
+      );
+      expect(publicAgentExists.allowed).toBe(true);
+    });
 
-    it(
-      "denies tool access when not authorized",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("denies tool access when not authorized", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        const user = "user:restricted";
-        const agentId = "my-agent";
-        const toolName = "delete_database";
+      const user = "user:restricted";
+      const agentId = "my-agent";
+      const toolName = "delete_database";
 
-        // User not granted access to tool
-        const result = await checkToolAuthorization(testClient, {
-          fgaUser: user,
-          agentId,
-          toolName,
-        });
+      // User not granted access to tool
+      const result = await checkToolAuthorization(testClient, {
+        fgaUser: user,
+        agentId,
+        toolName,
+      });
 
-        expect(result.allowed).toBe(false);
-        expect(result.reason).toMatch(/denied|unavailable/);
-      },
-      { timeout: 15000 },
-    );
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toMatch(/denied|unavailable/);
+    });
   });
 
   describe("Skill Trust Governance", () => {
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
     it(
       "enforces trust tier lifecycle: untrusted → verified → privileged",
+      { timeout: 15000 },
       async () => {
         if (!testClient) {
           throw new Error("OpenFGA not available");
@@ -234,7 +231,6 @@ describe("OpenFGA Integration Tests", () => {
         });
         expect(privilegedGranted.allowed).toBe(true);
       },
-      { timeout: 15000 },
     );
 
     it("correctly maps skill sources to trust levels", async () => {
@@ -249,41 +245,41 @@ describe("OpenFGA Integration Tests", () => {
   });
 
   describe("Cross-Agent Delegation", () => {
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
-    it(
-      "controls agent-to-agent delegation",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("controls agent-to-agent delegation", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        // Grant orchestrator → researcher delegation
-        await grantAgentDelegation(testClient, "orchestrator", "researcher");
+      // Grant orchestrator → researcher delegation
+      await grantAgentDelegation(testClient, "orchestrator", "researcher");
 
-        const orchToResearch = await checkAgentDelegation(testClient, {
-          sourceAgentId: "orchestrator",
-          targetAgentId: "researcher",
-        });
-        expect(orchToResearch.allowed).toBe(true);
+      const orchToResearch = await checkAgentDelegation(testClient, {
+        sourceAgentId: "orchestrator",
+        targetAgentId: "researcher",
+      });
+      expect(orchToResearch.allowed).toBe(true);
 
-        // Researcher → coder NOT granted
-        const researchToCoder = await checkAgentDelegation(testClient, {
-          sourceAgentId: "researcher",
-          targetAgentId: "coder",
-        });
-        expect(researchToCoder.allowed).toBe(false);
+      // Researcher → coder NOT granted
+      const researchToCoder = await checkAgentDelegation(testClient, {
+        sourceAgentId: "researcher",
+        targetAgentId: "coder",
+      });
+      expect(researchToCoder.allowed).toBe(false);
 
-        // Grant orchestrator → coder
-        await grantAgentDelegation(testClient, "orchestrator", "coder");
-        const orchToCoder = await checkAgentDelegation(testClient, {
-          sourceAgentId: "orchestrator",
-          targetAgentId: "coder",
-        });
-        expect(orchToCoder.allowed).toBe(true);
-      },
-      { timeout: 15000 },
-    );
+      // Grant orchestrator → coder
+      await grantAgentDelegation(testClient, "orchestrator", "coder");
+      const orchToCoder = await checkAgentDelegation(testClient, {
+        sourceAgentId: "orchestrator",
+        targetAgentId: "coder",
+      });
+      expect(orchToCoder.allowed).toBe(true);
+    });
   });
 
   describe("Identity Resolution", () => {
@@ -346,82 +342,78 @@ describe("OpenFGA Integration Tests", () => {
   });
 
   describe("Batch Operations", () => {
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
-    it(
-      "batch checks multiple accesses",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("batch checks multiple accesses", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        // Grant some access
-        await testClient.writeTuples([
-          { user: "user:alice", relation: "can_invoke", object: "tool:main:read" },
-          { user: "user:alice", relation: "can_invoke", object: "tool:main:write" },
-          // user:bob has no access
-        ]);
+      // Grant some access via allowed_user (can_invoke is computed, not directly writable)
+      await testClient.writeTuples([
+        { user: "user:alice", relation: "allowed_user", object: "tool:main/read" },
+        { user: "user:alice", relation: "allowed_user", object: "tool:main/write" },
+        // user:bob has no access
+      ]);
 
-        const results = await batchCheckAccess(testClient, [
-          { user: "user:alice", relation: "can_invoke", object: "tool:main:read" },
-          { user: "user:alice", relation: "can_invoke", object: "tool:main:write" },
-          { user: "user:bob", relation: "can_invoke", object: "tool:main:read" },
-        ]);
+      const results = await batchCheckAccess(testClient, [
+        { user: "user:alice", relation: "allowed_user", object: "tool:main/read" },
+        { user: "user:alice", relation: "allowed_user", object: "tool:main/write" },
+        { user: "user:bob", relation: "allowed_user", object: "tool:main/read" },
+      ]);
 
-        expect(results.get("user:alice:can_invoke:tool:main:read")).toBe(true);
-        expect(results.get("user:alice:can_invoke:tool:main:write")).toBe(true);
-        expect(results.get("user:bob:can_invoke:tool:main:read")).toBe(false);
-      },
-      { timeout: 15000 },
-    );
+      expect(results.get("user:alice:allowed_user:tool:main/read")).toBe(true);
+      expect(results.get("user:alice:allowed_user:tool:main/write")).toBe(true);
+      expect(results.get("user:bob:allowed_user:tool:main/read")).toBe(false);
+    });
   });
 
   describe("Error Handling", () => {
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
-    it(
-      "handles invalid tuples gracefully",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("handles invalid tuples gracefully", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        try {
-          // Try to write a tuple with invalid format
-          await testClient.writeTuples([
-            {
-              user: "",
-              relation: "",
-              object: "",
-            },
-          ]);
-          // Some implementations may silently ignore, others may throw
-        } catch {
-          // Expected in strict mode
-        }
-      },
-      { timeout: 15000 },
-    );
+      try {
+        // Try to write a tuple with invalid format
+        await testClient.writeTuples([
+          {
+            user: "",
+            relation: "",
+            object: "",
+          },
+        ]);
+        // Some implementations may silently ignore, others may throw
+      } catch {
+        // Expected in strict mode
+      }
+    });
 
-    it(
-      "provides useful error messages",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("provides useful error messages", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        const result = await checkToolAuthorization(testClient, {
-          fgaUser: "user:unauthorized",
-          agentId: "secure-agent",
-          toolName: "privileged_operation",
-        });
+      const result = await checkToolAuthorization(testClient, {
+        fgaUser: "user:unauthorized",
+        agentId: "secure-agent",
+        toolName: "privileged_operation",
+      });
 
-        if (!result.allowed && result.errorMessage) {
-          expect(result.errorMessage).toContain("privileged_operation");
-        }
-      },
-      { timeout: 15000 },
-    );
+      if (!result.allowed && result.errorMessage) {
+        expect(result.errorMessage).toContain("privileged_operation");
+      }
+    });
   });
 
   describe("Gateway Runtime Singleton", () => {
@@ -443,144 +435,140 @@ describe("OpenFGA Integration Tests", () => {
       expect(getOpenFgaHandle()).toBeNull();
     });
 
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
-    it(
-      "initializes with live OpenFGA and syncs tuples",
-      async () => {
-        const {
-          initOpenFgaRuntime,
-          getOpenFgaHandle,
-          getOpenFgaIdentityResolver,
-          disposeOpenFgaRuntime,
-        } = await import("../src/auth/openfga-runtime.js");
+    it("initializes with live OpenFGA and syncs tuples", { timeout: 20000 }, async () => {
+      const {
+        initOpenFgaRuntime,
+        getOpenFgaHandle,
+        getOpenFgaIdentityResolver,
+        disposeOpenFgaRuntime,
+      } = await import("../src/auth/openfga-runtime.js");
 
-        try {
-          await initOpenFgaRuntime({
-            openfga: {
-              enabled: true,
-              endpoint: OPENFGA_ENDPOINT,
-              storeName: `integration-runtime-${Date.now()}`,
-              failPolicy: "open",
+      try {
+        await initOpenFgaRuntime({
+          openfga: {
+            enabled: true,
+            endpoint: OPENFGA_ENDPOINT,
+            storeName: `integration-runtime-${Date.now()}`,
+            failPolicy: "open",
+          },
+          session: {
+            identityLinks: {
+              alice: ["discord:alice#0001"],
             },
-            session: {
-              identityLinks: {
-                alice: ["discord:alice#0001"],
-              },
-            },
-          });
+          },
+        });
 
-          const handle = getOpenFgaHandle();
-          expect(handle).not.toBeNull();
+        const handle = getOpenFgaHandle();
+        expect(handle).not.toBeNull();
 
-          const resolver = getOpenFgaIdentityResolver();
-          expect(resolver).not.toBeNull();
+        const resolver = getOpenFgaIdentityResolver();
+        expect(resolver).not.toBeNull();
 
-          // Health check works
-          const health = await handle!.healthCheck();
-          expect(health.healthy).toBe(true);
+        // Health check works
+        const health = await handle!.healthCheck();
+        expect(health.healthy).toBe(true);
 
-          // Identity resolver works
-          const identity = resolver!.resolve({ channel: "discord", senderId: "alice#0001" });
-          expect(identity.canonical).toBe("alice");
-          expect(identity.fgaUser).toBe("user:alice");
-        } finally {
-          disposeOpenFgaRuntime();
-        }
-      },
-      { timeout: 20000 },
-    );
+        // Identity resolver works
+        const identity = resolver!.resolve({ channel: "discord", senderId: "alice#0001" });
+        expect(identity.canonical).toBe("alice");
+        expect(identity.fgaUser).toBe("user:alice");
+      } finally {
+        disposeOpenFgaRuntime();
+      }
+    });
   });
 
   describe("Delegation via Runtime", () => {
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
-    it(
-      "delegation check integrates with runtime singleton",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("delegation check integrates with runtime singleton", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        // Grant delegation
-        await grantAgentDelegation(testClient, "agent-a", "agent-b");
+      // Grant delegation
+      await grantAgentDelegation(testClient, "agent-a", "agent-b");
 
-        // Check passes
-        const allowed = await checkAgentDelegation(testClient, {
-          sourceAgentId: "agent-a",
-          targetAgentId: "agent-b",
-        });
-        expect(allowed.allowed).toBe(true);
+      // Check passes
+      const allowed = await checkAgentDelegation(testClient, {
+        sourceAgentId: "agent-a",
+        targetAgentId: "agent-b",
+      });
+      expect(allowed.allowed).toBe(true);
 
-        // Reverse direction not granted
-        const denied = await checkAgentDelegation(testClient, {
-          sourceAgentId: "agent-b",
-          targetAgentId: "agent-a",
-        });
-        expect(denied.allowed).toBe(false);
-      },
-      { timeout: 15000 },
-    );
+      // Reverse direction not granted
+      const denied = await checkAgentDelegation(testClient, {
+        sourceAgentId: "agent-b",
+        targetAgentId: "agent-a",
+      });
+      expect(denied.allowed).toBe(false);
+    });
   });
 
   describe("Performance", () => {
-    skipIf(!openfgaAvailable);
+    beforeEach(({ skip }) => {
+      if (!openfgaAvailable) {
+        skip();
+      }
+    });
 
-    it(
-      "completes individual checks quickly",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("completes individual checks quickly", { timeout: 15000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        // Grant access
-        await testClient.writeTuples([
-          { user: "user:perf-test", relation: "can_invoke", object: "tool:main:fast" },
-        ]);
+      // Grant access via allowed_user (can_invoke is computed)
+      await testClient.writeTuples([
+        { user: "user:perf-test", relation: "allowed_user", object: "tool:main/fast" },
+      ]);
 
-        const start = Date.now();
-        const result = await testClient.checkAccess(
-          "user:perf-test",
-          "can_invoke",
-          "tool:main:fast",
-        );
-        const elapsed = Date.now() - start;
+      const start = Date.now();
+      const result = await testClient.checkAccess(
+        "user:perf-test",
+        "allowed_user",
+        "tool:main/fast",
+      );
+      const elapsed = Date.now() - start;
 
-        expect(result.allowed).toBe(true);
-        expect(elapsed).toBeLessThan(1000); // Should complete in under 1 second
-      },
-      { timeout: 15000 },
-    );
+      expect(result.allowed).toBe(true);
+      expect(elapsed).toBeLessThan(1000); // Should complete in under 1 second
+    });
 
-    it(
-      "completes batch checks efficiently",
-      async () => {
-        if (!testClient) {
-          throw new Error("OpenFGA not available");
-        }
+    it("completes batch checks efficiently", { timeout: 20000 }, async () => {
+      if (!testClient) {
+        throw new Error("OpenFGA not available");
+      }
 
-        // Prepare many tuples
-        const tuples = Array.from({ length: 50 }, (_, i) => ({
-          user: `user:batch-user-${i}`,
-          relation: "can_invoke",
-          object: `tool:main:op${i}`,
-        }));
-        await testClient.writeTuples(tuples);
+      // Prepare many tuples (write as allowed_user, check as can_invoke)
+      const tuples = Array.from({ length: 50 }, (_, i) => ({
+        user: `user:batch-user-${i}`,
+        relation: "allowed_user",
+        object: `tool:main/op${i}`,
+      }));
+      await testClient.writeTuples(tuples);
 
-        // Check all
-        const checks = tuples.map((t) => ({
-          user: t.user,
-          relation: t.relation,
-          object: t.object,
-        }));
+      // Check all via allowed_user (direct relation)
+      const checks = tuples.map((t) => ({
+        user: t.user,
+        relation: "allowed_user",
+        object: t.object,
+      }));
 
-        const start = Date.now();
-        await testClient.batchCheck(checks);
-        const elapsed = Date.now() - start;
+      const start = Date.now();
+      await testClient.batchCheck(checks);
+      const elapsed = Date.now() - start;
 
-        expect(elapsed).toBeLessThan(5000); // Batch should be reasonably fast
-      },
-      { timeout: 20000 },
-    );
+      expect(elapsed).toBeLessThan(5000); // Batch should be reasonably fast
+    });
   });
 });

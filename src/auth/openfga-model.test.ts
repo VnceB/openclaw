@@ -23,10 +23,10 @@ describe("OPENCLAW_FGA_MODEL", () => {
     expect(typeNames).toHaveLength(8);
   });
 
-  it("user type has no relations (base type)", () => {
+  it("user type has exists marker relation", () => {
     const user = OPENCLAW_FGA_MODEL.type_definitions.find((t) => t.type === "user");
     expect(user).toBeDefined();
-    expect(user!.relations).toBeUndefined();
+    expect(user!.relations).toHaveProperty("exists");
   });
 
   it("team type has member relation", () => {

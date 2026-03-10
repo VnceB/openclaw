@@ -41,7 +41,7 @@ export async function checkToolAuthorization(
     const result = await client.checkAccess(
       context.fgaUser,
       "can_invoke",
-      `tool:${context.agentId}:${context.toolName}`,
+      `tool:${context.agentId}/${context.toolName}`,
     );
 
     if (result.allowed) {
@@ -76,7 +76,7 @@ export async function grantToolAccess(
     {
       user: context.fgaUser,
       relation: "allowed_user",
-      object: `tool:${context.agentId}:${context.toolName}`,
+      object: `tool:${context.agentId}/${context.toolName}`,
     },
   ];
   await client.writeTuples(tuples);
@@ -93,7 +93,7 @@ export async function denyToolAccess(
     {
       user: context.fgaUser,
       relation: "denied_user",
-      object: `tool:${context.agentId}:${context.toolName}`,
+      object: `tool:${context.agentId}/${context.toolName}`,
     },
   ];
   await client.writeTuples(tuples);
