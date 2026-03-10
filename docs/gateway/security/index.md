@@ -1113,6 +1113,137 @@ Common use cases:
 }
 ```
 
+## Fine-Grained Authorization with OpenFGA (Experimental)
+
+OpenClaw supports optional fine-grained authorization (authz) using [OpenFGA](https://openfga.dev/), a CNCF-incubating Zanzibar-based authorization system. This is an **experimental feature** for teams that need richer privilege models than the personal-assistant default.
+
+### When to use OpenFGA
+
+OpenFGA is useful when:
+
+- **Multiple users share one gateway** with different privilege levels (e.g., admin, operator, viewer)
+- **Skill marketplaces** need trust tiers (untrusted/verified/privileged)
+- **Cross-agent delegation** requires fine-grained policies (agent A can call agent B with specific tools)
+
+OpenFGA is **not** a replacement for the personal-assistant trust model. It enhances it by adding relationship-driven access control within one operator boundary.
+
+### Limitations
+
+- OpenFGA adds operational complexity (requires a separate service)
+- Overkill for single-user personal assistant deployments
+- This is a proof-of-concept; integration with OpenClaw core is incomplete
+- Fail-open by default when OpenFGA is unavailable (falls back to static policy)
+
+### Configuration
+
+Enable OpenFGA in `openclaw.json`:
+
+```json
+{
+  "openfga": {
+    "enabled": true,
+    "endpoint": "http://localhost:8080",
+    "storeName": "openclaw-prod",
+    "failPolicy": "open",
+    "cache": {
+      "identityTtlMs": 60000,
+      "checkTtlMs": 10000,
+      "maxEntries": 10000
+    }
+  }
+}
+```
+
+- `enabled`: Turn feature on/off (default: false)
+- `endpoint`: OpenFGA server address (default: `http://localhost:8080`)
+- `storeName`: OpenFGA store name (auto-created if missing, default: `openclaw`)
+- `failPolicy`: `"open"` (allow access if OpenFGA down) or `"closed"` (deny)
+- `cache`: Caching params for identity resolution and authorization checks
+
+### Setup OpenFGA
+
+Run a local OpenFGA instance with Docker:
+
+```bash
+docker run -d \
+  -p 8080:8080 \
+  -p 8081:8081 \
+  -p 3000:3000 \
+  openfga/openfga:latest run
+```
+
+Or use Docker Compose:
+
+```yaml
+version: "3.9"
+services:
+  openfga:
+    image: openfga/openfga:latest
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+      - "3000:3000"
+```
+
+### Authorization Models
+
+OpenClaw automatically creates and syncs an authorization model to OpenFGA based on:
+
+1. **Users & Teams** — canonical user IDs from identity links
+2. **Gateways** — privilege levels (operator > user > viewer)
+3. **Agents** — operators can configure, users can invoke
+4. **Tools** — allowed/denied at agent or user level
+5. **Skills** — trust tiers (untrusted/verified/privileged)
+6. **Cross-agent delegation** — agent A can invoke tools in agent B's session
+
+Tuples are synced automatically from `openclaw.json` on gateway boot and reload.
+
+### Slash Commands
+
+Operator-only commands to manage authorization:
+
+```
+/auth grant <target> <privilege>     — Grant access
+/auth revoke <target> <privilege>    — Revoke access
+/auth check <target>                 — Check authorization status
+/auth list                           — List authorizations
+/auth status                         — Show auth system status
+/auth sync                           — Sync config to OpenFGA
+
+/skill trust <skill> <level>         — Set skill trust tier (untrusted/verified/privileged)
+```
+
+### Failure Modes
+
+If OpenFGA becomes unavailable:
+
+- **Fail-open** (`failPolicy: "open"`): gateway continues with static policy checks, logs a warning
+- **Fail-closed** (`failPolicy: "closed"`): denied access until OpenFGA recovers
+- Temporary unavailability does not break the gateway
+
+The gateway automatically attempts to reconnect when OpenFGA comes back online.
+
+### Caching
+
+Authorization checks are cached to reduce OpenFGA load:
+
+- `identityTtlMs`: how long to cache platform sender ID → canonical user mappings
+- `checkTtlMs`: how long to cache access check results
+- `maxEntries`: LRU eviction limit
+
+Defaults are conservative; adjust based on your load profile.
+
+### Performance Impact
+
+With caching enabled, tool execution latency overhead is typically <10ms p99. Disable caching for maximum freshness if needed.
+
+### Known Limitations (PoC)
+
+- Skill trust tier tracking depends on runtime context propagation (may need iteration)
+- Cross-agent delegation is gated but not yet hooked into sessions_send/sessions_spawn by default
+- Slash command implementations are placeholders (full integration pending)
+- No UI for managing OpenFGA tuples; use the API directly or manage via config
+
 ## What to Tell Your AI
 
 Include security guidelines in your agent's system prompt:

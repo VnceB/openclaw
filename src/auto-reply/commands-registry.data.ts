@@ -181,6 +181,22 @@ function buildChatCommands(): ChatCommandDefinition[] {
       category: "management",
     }),
     defineChatCommand({
+      key: "auth",
+      description: "Manage authorizations (OpenFGA).",
+      textAlias: "/auth",
+      acceptsArgs: true,
+      scope: "text",
+      category: "management",
+    }),
+    defineChatCommand({
+      key: "skill-trust",
+      description: "Manage skill trust tiers (OpenFGA).",
+      textAlias: "/skill trust",
+      acceptsArgs: true,
+      scope: "text",
+      category: "management",
+    }),
+    defineChatCommand({
       key: "approve",
       nativeName: "approve",
       description: "Approve or deny exec requests.",
