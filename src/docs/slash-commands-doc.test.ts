@@ -15,8 +15,11 @@ afterEach(() => {
 
 function extractDocumentedSlashCommands(markdown: string): Set<string> {
   const documented = new Set<string>();
-  for (const match of markdown.matchAll(/`\/(?!<)([a-z0-9_-]+)/gi)) {
+  for (const match of markdown.matchAll(/`\/(?!<)([a-z0-9_-]+(?:\s+[a-z0-9_-]+)*)/gi)) {
     documented.add(`/${match[1]}`);
+    // Also register the base command for multi-word matches like `/subagents list|...`
+    const base = match[1].split(/\s+/)[0];
+    documented.add(`/${base}`);
   }
   return documented;
 }
